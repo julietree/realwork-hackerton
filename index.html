@@ -10,12 +10,13 @@
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css">
   <style>
-    body { font-family: 'suit', 'suit', sans-serif; background: #F0F7FF; margin: 0; }
+    body { font-family: 'Pretendard', 'Malgun Gothic', sans-serif; background: #F7F7F7; margin: 0; }
     textarea { resize: vertical; }
     ::-webkit-scrollbar { width: 6px; }
-    ::-webkit-scrollbar-thumb { background: #C8E6F5; border-radius: 3px; }
-    .tag-bubble { display: inline-block; background: #C8E6F5; color: #1B3A6B; border-radius: 20px; padding: 5px 14px; margin: 3px; font-size: 13px; word-break: break-all; }
+    ::-webkit-scrollbar-thumb { background: #d0d0d0; border-radius: 3px; }
+    .tag-bubble { display: inline-block; background: #E8F5F4; color: #1B3A6B; border-radius: 20px; padding: 5px 14px; margin: 3px; font-size: 13px; word-break: break-all; border: 1px solid #B2DDD9; }
   </style>
 </head>
 <body>
@@ -36,30 +37,33 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // ─── 참여자 명단 ──────────────────────────────────────────
 const PARTICIPANTS = [
-  { id:1,  name:'정강욱', en:'mark',   email:'mark@realwork.group',   pw:'770511' },
-  { id:2,  name:'이연임', en:'abby',   email:'abby@realwork.group',   pw:'790124' },
-  { id:3,  name:'강평안', en:'peace',  email:'peace@realwork.group',  pw:'840523' },
-  { id:4,  name:'신용주', en:'billy',  email:'billy@realwork.group',  pw:'780221' },
-  { id:5,  name:'이지현', en:'rachel', email:'rachel@realwork.group', pw:'870217' },
-  { id:6,  name:'윤지영', en:'kate',   email:'kate@realwork.group',   pw:'800121' },
-  { id:7,  name:'전예인', en:'eden',   email:'eden@realwork.group',   pw:'000819' },
-  { id:8,  name:'정성화', en:'julie',  email:'julie@realwork.group',  pw:'900513' },
-  { id:9,  name:'노은혜', en:'bella',  email:'bella@realwork.group',  pw:'990727' },
-  { id:10, name:'송준기', en:'kwazii', email:'kwazii@realwork.group', pw:'831011' },
-  { id:11, name:'김기표', en:'pyo',    email:'pyo@realwork.group',    pw:'820908' },
-  { id:12, name:'최동인', en:'danny',  email:'danny@realwork.group',  pw:'880630' },
-  { id:13, name:'서희원', en:'hewon',  email:'hewon@realwork.group',  pw:'900927' },
-  { id:14, name:'박서현', en:'lucy',   email:'lucy@realwork.group',   pw:'971230' },
-  { id:15, name:'윤단비', en:'norah',  email:'norah@realwork.group',  pw:'960821' },
+  { id:1,  name:'마크',   en:'mark',   email:'mark@realwork.group',   pw:'770511' },
+  { id:2,  name:'에비',   en:'abby',   email:'abby@realwork.group',   pw:'790124' },
+  { id:3,  name:'피스',   en:'peace',  email:'peace@realwork.group',  pw:'840523' },
+  { id:4,  name:'빌리',   en:'billy',  email:'billy@realwork.group',  pw:'780221' },
+  { id:5,  name:'대니',   en:'danny',  email:'danny@realwork.group',  pw:'880630' },
+  { id:6,  name:'노라',   en:'norah',  email:'norah@realwork.group',  pw:'960821' },
+  { id:7,  name:'레이첼', en:'rachel', email:'rachel@realwork.group', pw:'870217' },
+  { id:8,  name:'케이트', en:'kate',   email:'kate@realwork.group',   pw:'800121' },
+  { id:9,  name:'이든',   en:'eden',   email:'eden@realwork.group',   pw:'000819' },
+  { id:10, name:'히원',   en:'hewon',  email:'hewon@realwork.group',  pw:'900927' },
+  { id:11, name:'루시',   en:'lucy',   email:'lucy@realwork.group',   pw:'971230' },
+  { id:12, name:'줄리',   en:'julie',  email:'julie@realwork.group',  pw:'900513' },
+  { id:13, name:'벨라',   en:'bella',  email:'bella@realwork.group',  pw:'990727' },
+  { id:14, name:'콰지',   en:'kwazii', email:'kwazii@realwork.group', pw:'831011' },
+  { id:15, name:'피오',   en:'pyo',    email:'pyo@realwork.group',    pw:'820908' },
 ];
 
 const ADMIN_PW = 'realwork@2020';
 
 const DEFAULT_CONFIG = {
-  colors: { primary:'#1B3A6B', secondary:'#C8E6F5', bg:'#F0F7FF', complete:'#2E86AB', incomplete:'#AAAAAA' },
+  colors: { primary:'#1B3A6B', secondary:'#E8F5F4', bg:'#F7F7F7', complete:'#00A89C', incomplete:'#CCCCCC' },
   texts:  { siteTitle:'AI 해커톤 사전 서베이', q1:'나의 업무 노가다 정의', q2:'워크플로우 단계별 정리', q3:'자동화 시 이상적인 결과물', q4:'이 세션에서 가장 기대하는 것', q5:'추가로 궁금한 것 (선택)' },
   fontSize: 14,
 };
+
+const LOGO_WHITE = 'https://cdn.prod.website-files.com/5f9f734d102f9710e0fb3cf7/64e31ce7583d65e579823f61_logo_white.svg';
+const LOGO_MAIN  = 'https://cdn.prod.website-files.com/5f9f734d102f9710e0fb3cf7/64e3136c479cad5b74c88118_logo_main.svg';
 
 // ─── 세션 (localStorage) ────────────────────────────────
 const Session = {
@@ -130,11 +134,14 @@ function Spinner() {
 // ─── Header ───────────────────────────────────────────────
 function Header({ session, onLogout, config }) {
   return (
-    <header style={{ backgroundColor: config.colors.primary }} className="text-white px-6 py-4 flex items-center justify-between shadow-lg">
-      <span className="font-bold text-lg">{config.texts.siteTitle}</span>
+    <header style={{ backgroundColor: config.colors.primary }} className="text-white px-8 py-4 flex items-center justify-between shadow-md">
       <div className="flex items-center gap-4">
-        <span className="text-sm opacity-80">안녕하세요, <strong>{session?.name}</strong>님</span>
-        <button onClick={onLogout} className="text-xs bg-white bg-opacity-20 hover:bg-opacity-30 px-3 py-1.5 rounded-lg transition">로그아웃</button>
+        <img src={LOGO_WHITE} alt="리얼워크" className="h-7 w-auto" />
+        <span className="text-sm opacity-60 border-l border-white border-opacity-30 pl-4">{config.texts.siteTitle}</span>
+      </div>
+      <div className="flex items-center gap-4">
+        <span className="text-sm opacity-70">안녕하세요, <strong>{session?.name}</strong>님</span>
+        <button onClick={onLogout} className="text-xs border border-white border-opacity-40 hover:bg-white hover:bg-opacity-10 px-3 py-1.5 rounded transition">로그아웃</button>
       </div>
     </header>
   );
@@ -159,8 +166,8 @@ function LoginPage({ onLogin, config }) {
       <div className="flex-1 flex items-center justify-center">
         <div className="bg-white rounded-2xl shadow-xl p-10 w-full max-w-md">
           <div className="text-center mb-8">
-            <div className="text-3xl font-extrabold mb-1" style={{ color: config.colors.primary }}>리얼워크</div>
-            <div className="text-base text-gray-600">{config.texts.siteTitle}</div>
+            <img src={LOGO_MAIN} alt="리얼워크" className="h-10 w-auto mx-auto mb-4" />
+            <div className="text-base text-gray-500 font-medium">{config.texts.siteTitle}</div>
           </div>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
@@ -300,16 +307,16 @@ function Dashboard({ session, config, navigate, onLogout }) {
     <div className="min-h-screen" style={{ backgroundColor: config.colors.bg, fontSize: config.fontSize + 'px' }}>
       {!IS_CONFIGURED && <SetupBanner />}
       <Header session={session} onLogout={onLogout} config={config} />
-      <div className="flex justify-center gap-5 py-7 px-4">
+      <div className="flex justify-center gap-4 py-7 px-4">
         <button onClick={() => navigate('survey')}
-          className="text-white px-8 py-3.5 rounded-xl font-semibold shadow-md hover:opacity-90 transition hover:-translate-y-0.5"
-          style={{ backgroundColor: config.colors.primary, minWidth: '180px' }}>
-          {mySurvey ? '✅ 사전 서베이 수정' : '📝 사전 서베이 작성'}
+          className="text-white px-8 py-3.5 font-semibold hover:opacity-90 transition flex items-center gap-2"
+          style={{ backgroundColor: config.colors.primary, minWidth: '190px', borderRadius: '4px' }}>
+          {mySurvey ? '사전 서베이 수정' : '사전 서베이 작성'} <span className="text-base">›</span>
         </button>
         <button onClick={() => navigate('output')}
-          className="text-white px-8 py-3.5 rounded-xl font-semibold shadow-md hover:opacity-90 transition hover:-translate-y-0.5"
-          style={{ backgroundColor: config.colors.complete, minWidth: '180px' }}>
-          🚀 산출물 입력
+          className="text-white px-8 py-3.5 font-semibold hover:opacity-90 transition flex items-center gap-2"
+          style={{ backgroundColor: config.colors.complete, minWidth: '190px', borderRadius: '4px' }}>
+          산출물 입력 <span className="text-base">›</span>
         </button>
       </div>
       <div className="max-w-7xl mx-auto px-4 pb-10 space-y-5">
