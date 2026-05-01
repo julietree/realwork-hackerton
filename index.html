@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>리얼워크 AI 해커톤</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    body { font-family: 'suit', 'suit', sans-serif; background: #F0F7FF; margin: 0; }
+    textarea { resize: vertical; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-thumb { background: #C8E6F5; border-radius: 3px; }
+    .tag-bubble { display: inline-block; background: #C8E6F5; color: #1B3A6B; border-radius: 20px; padding: 5px 14px; margin: 3px; font-size: 13px; word-break: break-all; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+// ============================================================
+// ⚠️  배포 전 아래 두 줄을 수정하세요
+//     Supabase 프로젝트 대시보드 > Settings > API 에서 확인
+// ============================================================
+const SUPABASE_URL      = 'https://oxyhkbiofhpwtidfhxsa.supabase.co/rest/v1/';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im94eWhrYmlvZmhwd3RpZGZoeHNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1ODA2NjUsImV4cCI6MjA5MzE1NjY2NX0.YDseyAAzFmPGLMrh_phqOYUTGVNFGPOEppqxLeXpQ20';
+// ============================================================
+
+const IS_CONFIGURED = !SUPABASE_URL.includes('YOUR_PROJECT');
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// ─── 참여자 명단 ──────────────────────────────────────────
+const PARTICIPANTS = [
+  { id:1,  name:'정강욱', en:'mark',   email:'mark@realwork.group',   pw:'770511' },
+  { id:2,  name:'이연임', en:'abby',   email:'abby@realwork.group',   pw:'790124' },
+  { id:3,  name:'강평안', en:'peace',  email:'peace@realwork.group',  pw:'840523' },
+  { id:4,  name:'신용주', en:'billy',  email:'billy@realwork.group',  pw:'780221' },
+  { id:5,  name:'이지현', en:'rachel', email:'rachel@realwork.group', pw:'870217' },
+  { id:6,  name:'윤지영', en:'kate',   email:'kate@realwork.group',   pw:'800121' },
+  { id:7,  name:'전예인', en:'eden',   email:'eden@realwork.group',   pw:'000819' },
+  { id:8,  name:'정성화', en:'julie',  email:'julie@realwork.group',  pw:'900513' },
+  { id:9,  name:'노은혜', en:'bella',  email:'bella@realwork.group',  pw:'990727' },
+  { id:10, name:'송준기', en:'kwazii', email:'kwazii@realwork.group', pw:'831011' },
+  { id:11, name:'김기표', en:'pyo',    email:'pyo@realwork.group',    pw:'820908' },
+  { id:12, name:'최동인', en:'danny',  email:'danny@realwork.group',  pw:'880630' },
+  { id:13, name:'서희원', en:'hewon',  email:'hewon@realwork.group',  pw:'900927' },
+  { id:14, name:'박서현', en:'lucy',   email:'lucy@realwork.group',   pw:'971230' },
+  { id:15, name:'윤단비', en:'norah',  email:'norah@realwork.group',  pw:'960821' },
+];
+
+const ADMIN_PW = 'realwork@2020';
+
+const DEFAULT_CONFIG = {
+  colors: { primary:'#1B3A6B', secondary:'#C8E6F5', bg:'#F0F7FF', complete:'#2E86AB', incomplete:'#AAAAAA' },
+  texts:  { siteTitle:'AI 해커톤 사전 서베이', q1:'나의 업무 노가다 정의', q2:'워크플로우 단계별 정리', q3:'자동화 시 이상적인 결과물', q4:'이 세션에서 가장 기대하는 것', q5:'추가로 궁금한 것 (선택)' },
+  fontSize: 14,
+};
+
+// ─── 세션 (localStorage) ────────────────────────────────
+const Session = {
+  get:   () => { try { return JSON.parse(localStorage.getItem('rw_session')); } catch { return null; } },
+  set:   (v) => localStorage.setItem('rw_session', JSON.stringify(v)),
+  clear: () => localStorage.removeItem('rw_session'),
+};
+
+// ─── Supabase 데이터 레이어 (async) ──────────────────────
+const S = {
+  survey: {
+    get: async (email) => {
+      const { data } = await sb.from('surveys').select('*').eq('email', email).maybeSingle();
+      return data;
+    },
+    set: async (row) => {
+      const { error } = await sb.from('surveys').upsert(row, { onConflict: 'email' });
+      if (error) throw error;
+    },
+    getAll: async () => {
+      const { data } = await sb.from('surveys').select('*');
+      return PARTICIPANTS.map(p => data?.find(d => d.email === p.email) || null);
+    },
+  },
+  output: {
+    get: async (email) => {
+      const { data } = await sb.from('outputs').select('*').eq('email', email).maybeSingle();
+      return data;
+    },
+    set: async (row) => {
+      const { error } = await sb.from('outputs').upsert(row, { onConflict: 'email' });
+      if (error) throw error;
+    },
+    getAll: async () => {
+      const { data } = await sb.from('outputs').select('*');
+      return PARTICIPANTS.map(p => data?.find(d => d.email === p.email) || null);
+    },
+  },
+  config: {
+    get: async () => {
+      const { data } = await sb.from('admin_config').select('config').eq('id', 1).maybeSingle();
+      return data?.config || null;
+    },
+    set: async (config) => {
+      await sb.from('admin_config').upsert({ id: 1, config, updated_at: new Date().toISOString() });
+    },
+  },
+};
+
+// ─── 유틸 ─────────────────────────────────────────────────
+const truncate = (str, n) => str && str.length > n ? str.slice(0, n) + '…' : (str || '');
+const todayStr = () => new Date().toLocaleDateString('ko-KR', { year:'numeric', month:'2-digit', day:'2-digit' });
+
+// ─── 미설정 배너 ──────────────────────────────────────────
+function SetupBanner() {
+  return (
+    <div className="bg-yellow-100 border-b border-yellow-300 px-4 py-3 text-sm text-yellow-800 flex items-center gap-2">
+      ⚠️ <strong>index.html</strong> 상단의 <code>SUPABASE_URL</code>과 <code>SUPABASE_ANON_KEY</code>를 아직 설정하지 않았습니다.
+    </div>
+  );
+}
+
+// ─── 스피너 ───────────────────────────────────────────────
+function Spinner() {
+  return <div className="flex justify-center py-16"><div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"/></div>;
+}
+
+// ─── Header ───────────────────────────────────────────────
+function Header({ session, onLogout, config }) {
+  return (
+    <header style={{ backgroundColor: config.colors.primary }} className="text-white px-6 py-4 flex items-center justify-between shadow-lg">
+      <span className="font-bold text-lg">{config.texts.siteTitle}</span>
+      <div className="flex items-center gap-4">
+        <span className="text-sm opacity-80">안녕하세요, <strong>{session?.name}</strong>님</span>
+        <button onClick={onLogout} className="text-xs bg-white bg-opacity-20 hover:bg-opacity-30 px-3 py-1.5 rounded-lg transition">로그아웃</button>
+      </div>
+    </header>
+  );
+}
+
+// ─── Login ────────────────────────────────────────────────
+function LoginPage({ onLogin, config }) {
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [error, setError] = useState('');
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const p = PARTICIPANTS.find(x => x.email === email.toLowerCase().trim());
+    if (!p || p.pw !== pw) { setError('이메일 또는 생년월일이 올바르지 않습니다.'); return; }
+    onLogin({ email: p.email, name: p.name, englishName: p.en });
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: config.colors.bg }}>
+      {!IS_CONFIGURED && <SetupBanner />}
+      <div className="flex-1 flex items-center justify-center">
+        <div className="bg-white rounded-2xl shadow-xl p-10 w-full max-w-md">
+          <div className="text-center mb-8">
+            <div className="text-3xl font-extrabold mb-1" style={{ color: config.colors.primary }}>리얼워크</div>
+            <div className="text-base text-gray-600">{config.texts.siteTitle}</div>
+          </div>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-600 mb-1">회사 이메일</label>
+              <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+                placeholder="name@realwork.group" required
+                className="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-blue-400" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-600 mb-1">생년월일 (6자리)</label>
+              <input type="password" value={pw} onChange={e => setPw(e.target.value.replace(/\D/g,'').slice(0,6))}
+                placeholder="예: 900513" maxLength={6} required
+                className="w-full border border-gray-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-blue-400" />
+            </div>
+            {error && <p className="text-red-500 text-sm text-center">{error}</p>}
+            <button type="submit" className="w-full text-white py-3 rounded-lg font-semibold hover:opacity-90 transition"
+              style={{ backgroundColor: config.colors.primary }}>로그인</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Dashboard ────────────────────────────────────────────
+function ResponseRateBar({ count, config }) {
+  const pct = Math.round((count / 15) * 100);
+  return (
+    <div className="bg-white rounded-xl p-5 shadow-sm border" style={{ borderColor: config.colors.secondary }}>
+      <div className="flex items-center justify-between mb-2">
+        <span className="font-semibold text-sm" style={{ color: config.colors.primary }}>응답 현황</span>
+        <span className="font-bold text-xl" style={{ color: config.colors.complete }}>{count} / 15명</span>
+      </div>
+      <div className="w-full bg-gray-200 rounded-full h-3">
+        <div className="h-3 rounded-full transition-all duration-700" style={{ width: pct + '%', backgroundColor: config.colors.complete }} />
+      </div>
+      <div className="text-right text-xs text-gray-400 mt-1">{pct}% 완료</div>
+    </div>
+  );
+}
+
+function ParticipantTable({ surveys, outputs, config }) {
+  return (
+    <div className="bg-white rounded-xl shadow-sm overflow-hidden border" style={{ borderColor: config.colors.secondary }}>
+      <div className="px-5 py-3" style={{ backgroundColor: config.colors.primary }}>
+        <h2 className="text-white font-semibold">참여자 현황</h2>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr style={{ backgroundColor: '#2C5F8A' }}>
+              {['#','이름','서베이','업무 노가다','워크플로우','이상적 결과물','산출물'].map(h => (
+                <th key={h} className="text-white px-3 py-2.5 text-left font-medium whitespace-nowrap">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {PARTICIPANTS.map((p, i) => {
+              const sv  = surveys[i];
+              const out = outputs[i];
+              return (
+                <tr key={p.id} style={{ backgroundColor: i % 2 === 0 ? '#fff' : '#F5FAFF' }}>
+                  <td className="px-3 py-2.5 text-gray-400 text-xs">{p.id}</td>
+                  <td className="px-3 py-2.5 font-medium" style={{ color: config.colors.primary }}>{p.name}</td>
+                  <td className="px-3 py-2.5 text-center">
+                    <span className="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold text-white"
+                      style={{ backgroundColor: sv ? config.colors.complete : config.colors.incomplete }}>
+                      {sv ? 'O' : 'X'}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5 text-gray-600 max-w-xs"><span title={sv?.q1||''}>{truncate(sv?.q1||'', 35)}</span></td>
+                  <td className="px-3 py-2.5 text-gray-600 max-w-xs"><span title={sv?.q2||''}>{truncate(sv?.q2||'', 35)}</span></td>
+                  <td className="px-3 py-2.5 text-gray-600 max-w-xs"><span title={sv?.q3||''}>{truncate(sv?.q3||'', 35)}</span></td>
+                  <td className="px-3 py-2.5 text-center">
+                    {out?.program_url
+                      ? <a href={out.program_url} target="_blank" rel="noopener noreferrer"
+                          className="text-white text-xs px-2.5 py-1 rounded-full hover:opacity-80"
+                          style={{ backgroundColor: config.colors.complete }}>링크</a>
+                      : <span className="text-gray-300 text-xs">-</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function HashtagBoard({ surveys, config }) {
+  const q4 = surveys.filter(Boolean).map(s => s.q4).filter(Boolean);
+  const q5 = surveys.filter(Boolean).map(s => s.q5).filter(Boolean);
+  const Section = ({ title, answers }) => (
+    <div className="bg-white rounded-xl p-5 shadow-sm border" style={{ borderColor: config.colors.secondary }}>
+      <h3 className="font-semibold mb-3 text-sm" style={{ color: config.colors.primary }}>{title}</h3>
+      {answers.length === 0
+        ? <span className="text-gray-400 text-sm">아직 응답이 없습니다</span>
+        : answers.map((a, i) => <span key={i} className="tag-bubble" title={a}>#{truncate(a, 60)}</span>)}
+    </div>
+  );
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <Section title="💬 오늘 Q&A — 가장 기대하는 것" answers={q4} />
+      <Section title="❓ 오늘 Q&A — 궁금한 것들" answers={q5} />
+    </div>
+  );
+}
+
+function Dashboard({ session, config, navigate, onLogout }) {
+  const [surveys, setSurveys]   = useState(Array(15).fill(null));
+  const [outputs, setOutputs]   = useState(Array(15).fill(null));
+  const [loading, setLoading]   = useState(true);
+
+  const load = useCallback(async () => {
+    try {
+      const [sv, out] = await Promise.all([S.survey.getAll(), S.output.getAll()]);
+      setSurveys(sv);
+      setOutputs(out);
+    } catch (e) { console.error(e); }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+    const channel = sb.channel('rw-dashboard')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'surveys' }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'outputs' }, load)
+      .subscribe();
+    return () => { sb.removeChannel(channel); };
+  }, [load]);
+
+  const mySurvey = surveys[PARTICIPANTS.findIndex(p => p.email === session.email)];
+  const count = surveys.filter(Boolean).length;
+
+  return (
+    <div className="min-h-screen" style={{ backgroundColor: config.colors.bg, fontSize: config.fontSize + 'px' }}>
+      {!IS_CONFIGURED && <SetupBanner />}
+      <Header session={session} onLogout={onLogout} config={config} />
+      <div className="flex justify-center gap-5 py-7 px-4">
+        <button onClick={() => navigate('survey')}
+          className="text-white px-8 py-3.5 rounded-xl font-semibold shadow-md hover:opacity-90 transition hover:-translate-y-0.5"
+          style={{ backgroundColor: config.colors.primary, minWidth: '180px' }}>
+          {mySurvey ? '✅ 사전 서베이 수정' : '📝 사전 서베이 작성'}
+        </button>
+        <button onClick={() => navigate('output')}
+          className="text-white px-8 py-3.5 rounded-xl font-semibold shadow-md hover:opacity-90 transition hover:-translate-y-0.5"
+          style={{ backgroundColor: config.colors.complete, minWidth: '180px' }}>
+          🚀 산출물 입력
+        </button>
+      </div>
+      <div className="max-w-7xl mx-auto px-4 pb-10 space-y-5">
+        {loading ? <Spinner /> : <>
+          <ResponseRateBar count={count} config={config} />
+          <ParticipantTable surveys={surveys} outputs={outputs} config={config} />
+          <HashtagBoard surveys={surveys} config={config} />
+        </>}
+      </div>
+    </div>
+  );
+}
+
+// ─── Survey ───────────────────────────────────────────────
+const QUESTIONS = [
+  { key:'q1', required:true,  title:'1. 나의 업무 노가다 정의', subtitle:'리얼워크에서 본인이 맡은 업무 중 가장 반복적이고 시간이 많이 드는 업무를 구체적으로 적어주세요.', placeholder:'예: 매주 팀원별 업무 현황을 이메일로 수집해서 주간 보고서 PPT를 만드는 작업. 수집·취합·정리에 3~4시간 소요됨.', rows:4 },
+  { key:'q2', required:true,  title:'2. 워크플로우 단계별 정리', subtitle:'위에서 떠올린 그 일의 워크플로우를 단계별로 구체적으로 적어주세요.', placeholder:'"자료 찾기"가 아니라 "Google Scholar 키워드 검색 → PDF 다운로드 → 초록 읽기 → 엑셀에 저자/연도/결과 정리" 처럼 작성해주세요.', rows:5 },
+  { key:'q3', required:true,  title:'3. 이상적인 결과물', subtitle:'위 작업을 자동화한다면 이상적인 결과물은 어떻게 나올까요?', placeholder:'예: 키워드만 입력하면 관련 논문 20편의 비교표가 엑셀로 자동 생성됨', rows:4 },
+  { key:'q4', required:true,  title:'4. 이 세션에서 가장 기대하는 것', subtitle:'알고 싶은 것이 있다면 함께 적어주세요.', placeholder:'예: AI가 내 반복 업무를 실제로 줄여줄 수 있는지 확인하고 싶어요.', rows:3 },
+  { key:'q5', required:false, title:'5. 추가로 궁금한 것 (선택)', subtitle:'클로드코드 사용법이나 기타 궁금한 점을 자유롭게 적어주세요.', placeholder:'예: 클로드코드 설치 방법이 궁금해요.', rows:3 },
+];
+
+function SurveyPage({ session, config, navigate }) {
+  const [form, setForm] = useState({ q1:'', q2:'', q3:'', q4:'', q5:'' });
+  const [existing, setExisting] = useState(null);
+  const [loaded, setLoaded]     = useState(false);
+  const [saving, setSaving]     = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [savedData, setSavedData] = useState(null);
+  const cardRef = useRef(null);
+  const [dlBusy, setDlBusy]   = useState(false);
+  const [copied, setCopied]   = useState(false);
+
+  useEffect(() => {
+    S.survey.get(session.email).then(data => {
+      if (data) { setForm({ q1:data.q1||'', q2:data.q2||'', q3:data.q3||'', q4:data.q4||'', q5:data.q5||'' }); setExisting(data); }
+      setLoaded(true);
+    }).catch(() => setLoaded(true));
+  }, [session.email]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.q1.trim() || !form.q2.trim() || !form.q3.trim() || !form.q4.trim()) { alert('1~4번 문항은 필수입니다.'); return; }
+    setSaving(true);
+    const row = { ...form, email: session.email, name: session.name, submitted_at: new Date().toISOString() };
+    try {
+      await S.survey.set(row);
+      setSavedData(row); setSubmitted(true); window.scrollTo(0, 0);
+    } catch (err) { alert('저장 오류: ' + err.message); }
+    setSaving(false);
+  };
+
+  const handleDownload = async () => {
+    if (!cardRef.current) return;
+    setDlBusy(true);
+    try {
+      const canvas = await html2canvas(cardRef.current, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+      const a = document.createElement('a');
+      a.download = '서베이_' + session.name + '_' + todayStr() + '.png';
+      a.href = canvas.toDataURL('image/png'); a.click();
+    } catch (err) { alert('이미지 저장 오류: ' + err.message); }
+    setDlBusy(false);
+  };
+
+  const handleCopy = () => {
+    if (!savedData) return;
+    const txt = ['[리얼워크 AI 해커톤 사전 서베이]','이름: '+savedData.name+'  날짜: '+todayStr(),'','① 업무 노가다:',savedData.q1,'','② 워크플로우:',savedData.q2,'','③ 이상적 결과물:',savedData.q3].join('\n');
+    navigator.clipboard.writeText(txt).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  };
+
+  if (!loaded) return <Spinner />;
+
+  if (submitted && savedData) {
+    return (
+      <div className="min-h-screen py-10 px-4" style={{ backgroundColor: config.colors.bg }}>
+        <div className="max-w-2xl mx-auto">
+          <div className="text-center mb-6">
+            <div className="text-5xl mb-3">✅</div>
+            <h2 className="text-2xl font-bold" style={{ color: config.colors.primary }}>서베이 제출 완료!</h2>
+            <p className="text-gray-500 mt-1 text-sm">아래 내용을 이미지로 저장하거나 텍스트로 복사할 수 있습니다.</p>
+          </div>
+          <div ref={cardRef} className="bg-white rounded-2xl overflow-hidden shadow-lg mb-6" style={{ border: '2px solid ' + config.colors.secondary }}>
+            <div className="px-6 py-4" style={{ backgroundColor: config.colors.primary }}>
+              <div className="text-white font-bold text-lg">리얼워크 AI 해커톤 사전 서베이</div>
+              <div className="text-blue-200 text-sm mt-0.5">{savedData.name} · {todayStr()}</div>
+            </div>
+            <table className="w-full text-sm">
+              <tbody>
+                {[{label:'업무 노가다',val:savedData.q1},{label:'워크플로우',val:savedData.q2},{label:'이상적 결과물',val:savedData.q3}].map((row,i)=>(
+                  <tr key={i} style={{ backgroundColor: i%2===0?'#fff':'#F0F7FF' }}>
+                    <td className="px-5 py-4 font-semibold align-top whitespace-nowrap text-sm" style={{ color:config.colors.primary, width:'130px', borderRight:'2px solid '+config.colors.secondary }}>{row.label}</td>
+                    <td className="px-5 py-4 text-gray-700 leading-relaxed text-sm">{row.val}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap gap-3 justify-center">
+            <button onClick={handleDownload} disabled={dlBusy} className="text-white px-6 py-3 rounded-xl font-medium hover:opacity-90 transition shadow" style={{ backgroundColor: config.colors.primary }}>
+              {dlBusy ? '저장 중…' : '💾 이미지로 저장'}
+            </button>
+            <button onClick={handleCopy} className="px-6 py-3 rounded-xl font-medium transition border-2" style={{ borderColor:config.colors.primary, color:config.colors.primary }}>
+              {copied ? '✅ 복사됨!' : '📋 텍스트 복사'}
+            </button>
+            <button onClick={() => navigate('dashboard')} className="px-6 py-3 rounded-xl border border-gray-300 text-gray-600 hover:bg-gray-50 transition">대시보드로</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen py-8 px-4" style={{ backgroundColor: config.colors.bg }}>
+      <div className="max-w-3xl mx-auto">
+        <div className="flex items-center gap-3 mb-6">
+          <button onClick={() => navigate('dashboard')} className="text-gray-500 hover:text-gray-700 text-sm">← 대시보드</button>
+          <h1 className="text-2xl font-bold" style={{ color: config.colors.primary }}>사전 서베이</h1>
+        </div>
+        <div className="rounded-xl p-5 mb-7 leading-relaxed text-sm" style={{ backgroundColor: config.colors.secondary, color: config.colors.primary }}>
+          <p>여러분은 클로드코드를 통해 여러분의 일을 효율적으로 해주는 프로그램을 개발할 거예요. 마치 리얼워크에서 각 사람마다 인턴을 한 명씩 붙여준다고 생각해보세요.</p>
+          <p className="mt-2">해커톤에서는 단 하나의 프로그램을 먼저 만들어서 성공경험을 쌓아보려고 합니다.</p>
+          <p className="mt-2 font-semibold">아래 질문을 꼭 완성해주세요.</p>
+        </div>
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {QUESTIONS.map(q => (
+            <div key={q.key} className="bg-white rounded-xl p-5 shadow-sm border" style={{ borderColor: config.colors.secondary }}>
+              <h3 className="font-bold text-sm mb-0.5" style={{ color: config.colors.primary }}>{q.title} {q.required && <span className="text-red-400">*</span>}</h3>
+              <p className="text-xs text-gray-500 mb-3">{q.subtitle}</p>
+              <textarea value={form[q.key]} onChange={e => setForm(f=>({...f,[q.key]:e.target.value}))}
+                placeholder={q.placeholder} rows={q.rows} required={q.required}
+                className="w-full border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-blue-400 text-gray-700 leading-relaxed"
+                style={{ borderColor:'#e2e8f0' }} />
+            </div>
+          ))}
+          <div className="flex gap-4 pb-8">
+            <button type="submit" disabled={saving}
+              className="flex-1 text-white py-4 rounded-xl font-semibold hover:opacity-90 transition shadow-md"
+              style={{ backgroundColor: config.colors.primary }}>
+              {saving ? '저장 중…' : existing ? '수정 저장 ✨' : '서베이 제출 ✨'}
+            </button>
+            <button type="button" onClick={() => navigate('dashboard')} className="px-6 py-4 rounded-xl border border-gray-300 text-gray-600 hover:bg-gray-50 transition">취소</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ─── Output ───────────────────────────────────────────────
+function OutputPage({ session, config, navigate }) {
+  const [name, setName]   = useState('');
+  const [url, setUrl]     = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved]   = useState(false);
+  const [err, setErr]       = useState('');
+
+  useEffect(() => {
+    S.output.get(session.email).then(data => {
+      if (data) { setName(data.program_name||''); setUrl(data.program_url||''); }
+      setLoaded(true);
+    }).catch(() => setLoaded(true));
+  }, [session.email]);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!name.trim()) { setErr('프로그램 명을 입력해주세요.'); return; }
+    try { new URL(url); } catch { setErr('올바른 URL을 입력해주세요. (예: https://...)'); return; }
+    setErr(''); setSaving(true);
+    try {
+      await S.output.set({ email: session.email, program_name: name.trim(), program_url: url.trim(), updated_at: new Date().toISOString() });
+      setSaved(true); setTimeout(() => setSaved(false), 3000);
+    } catch (e2) { setErr('저장 오류: ' + e2.message); }
+    setSaving(false);
+  };
+
+  if (!loaded) return <Spinner />;
+
+  return (
+    <div className="min-h-screen py-8 px-4" style={{ backgroundColor: config.colors.bg }}>
+      <div className="max-w-2xl mx-auto">
+        <div className="flex items-center gap-3 mb-6">
+          <button onClick={() => navigate('dashboard')} className="text-gray-500 hover:text-gray-700 text-sm">← 대시보드</button>
+          <h1 className="text-2xl font-bold" style={{ color: config.colors.primary }}>산출물 등록</h1>
+        </div>
+        <div className="bg-white rounded-xl p-7 shadow-sm border" style={{ borderColor: config.colors.secondary }}>
+          <div className="p-4 rounded-lg mb-5 text-sm" style={{ backgroundColor: config.colors.secondary, color: config.colors.primary }}>
+            내가 만든 AI 프로그램을 등록해주세요. 언제든지 다시 로그인해서 수정할 수 있습니다.
+          </div>
+          <form onSubmit={handleSave} className="space-y-5">
+            <div>
+              <label className="block font-semibold text-sm mb-1.5" style={{ color: config.colors.primary }}>내가 개발한 프로그램 명 <span className="text-red-400">*</span></label>
+              <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="예: 주간 업무 보고서 자동 생성기"
+                className="w-full border rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-blue-400" style={{ borderColor:'#e2e8f0' }} />
+            </div>
+            <div>
+              <label className="block font-semibold text-sm mb-1.5" style={{ color: config.colors.primary }}>해당 프로그램 접속 링크 <span className="text-red-400">*</span></label>
+              <input type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://"
+                className="w-full border rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-blue-400" style={{ borderColor:'#e2e8f0' }} />
+            </div>
+            {err  && <p className="text-red-500 text-sm">{err}</p>}
+            {saved && <p className="text-green-600 text-sm font-medium">✅ 저장되었습니다!</p>}
+            <div className="flex gap-4 pt-1">
+              <button type="submit" disabled={saving} className="flex-1 text-white py-3 rounded-xl font-semibold hover:opacity-90 transition shadow" style={{ backgroundColor: config.colors.primary }}>
+                {saving ? '저장 중…' : name ? '수정 저장' : '등록하기'}
+              </button>
+              <button type="button" onClick={() => navigate('dashboard')} className="px-6 py-3 rounded-xl border border-gray-300 text-gray-600 hover:bg-gray-50 transition">취소</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Admin ────────────────────────────────────────────────
+function AdminGate({ onSuccess, onClose }) {
+  const [pw, setPw] = useState(''); const [err, setErr] = useState('');
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-2xl p-8 w-full max-w-sm shadow-2xl">
+        <h2 className="text-xl font-bold mb-1" style={{ color:'#1B3A6B' }}>관리자 페이지</h2>
+        <p className="text-sm text-gray-500 mb-5">비밀번호를 입력해주세요.</p>
+        <form onSubmit={e => { e.preventDefault(); pw === ADMIN_PW ? onSuccess() : setErr('비밀번호가 올바르지 않습니다.'); }} className="space-y-4">
+          <input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="비밀번호" autoFocus
+            className="w-full border rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-blue-400" style={{ borderColor:'#e2e8f0' }} />
+          {err && <p className="text-red-500 text-sm">{err}</p>}
+          <div className="flex gap-3">
+            <button type="submit" className="flex-1 text-white py-3 rounded-lg font-medium hover:opacity-90" style={{ backgroundColor:'#1B3A6B' }}>확인</button>
+            <button type="button" onClick={onClose} className="flex-1 py-3 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50">취소</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function AdminPage({ config, onSave, onClose }) {
+  const [draft, setDraft] = useState(() => JSON.parse(JSON.stringify(config)));
+  const [tab, setTab]     = useState('colors');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved]   = useState(false);
+
+  const COLOR_LABELS = { primary:'주 색상 (남색)', secondary:'보조 색상 (하늘)', bg:'배경 색상', complete:'완료 배지', incomplete:'미완료 배지' };
+  const TEXT_LABELS  = { siteTitle:'사이트 타이틀', q1:'1번 문항 제목', q2:'2번 문항 제목', q3:'3번 문항 제목', q4:'4번 문항 제목', q5:'5번 문항 제목' };
+
+  const save = async () => {
+    setSaving(true);
+    try { await S.config.set(draft); onSave(draft); setSaved(true); setTimeout(() => setSaved(false), 2000); }
+    catch (e) { alert('저장 오류: ' + e.message); }
+    setSaving(false);
+  };
+
+  const tabStyle = (active) => ({ padding:'7px 18px', borderRadius:'8px', fontSize:'13px', fontWeight:'600', cursor:'pointer', background: active?'#1B3A6B':'transparent', color: active?'#fff':'#1B3A6B', border: active?'none':'1px solid #1B3A6B' });
+
+  return (
+    <div className="min-h-screen py-8 px-4" style={{ backgroundColor:'#F0F7FF' }}>
+      <div className="max-w-2xl mx-auto">
+        <div className="flex items-center justify-between mb-7">
+          <div>
+            <h1 className="text-2xl font-bold" style={{ color:'#1B3A6B' }}>관리자 설정</h1>
+            <p className="text-sm text-gray-500 mt-0.5">색상, 텍스트, 폰트 크기를 변경할 수 있습니다.</p>
+          </div>
+          <button onClick={onClose} className="text-gray-500 hover:text-gray-700 text-sm">✕ 닫기</button>
+        </div>
+        <div className="flex gap-2 mb-5">
+          {[['colors','색상'],['texts','텍스트'],['layout','레이아웃']].map(([id,label]) => (
+            <button key={id} style={tabStyle(tab===id)} onClick={() => setTab(id)}>{label}</button>
+          ))}
+        </div>
+        <div className="bg-white rounded-xl p-6 shadow-sm">
+          {tab === 'colors' && (
+            <div className="space-y-4">
+              {Object.entries(draft.colors).map(([k,v]) => (
+                <div key={k} className="flex items-center justify-between">
+                  <label className="text-sm text-gray-600">{COLOR_LABELS[k]||k}</label>
+                  <div className="flex items-center gap-3">
+                    <input type="color" value={v} onChange={e => setDraft(d => ({...d,colors:{...d.colors,[k]:e.target.value}}))} className="w-9 h-9 rounded cursor-pointer border" />
+                    <span className="text-xs text-gray-400 font-mono w-16">{v}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {tab === 'texts' && (
+            <div className="space-y-4">
+              {Object.entries(draft.texts).map(([k,v]) => (
+                <div key={k}>
+                  <label className="block text-sm text-gray-600 mb-1">{TEXT_LABELS[k]||k}</label>
+                  <input type="text" value={v} onChange={e => setDraft(d => ({...d,texts:{...d.texts,[k]:e.target.value}}))}
+                    className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400" style={{ borderColor:'#e2e8f0' }} />
+                </div>
+              ))}
+            </div>
+          )}
+          {tab === 'layout' && (
+            <div>
+              <label className="block text-sm text-gray-600 mb-2">기본 폰트 크기 (px)</label>
+              <input type="range" min="12" max="20" step="1" value={draft.fontSize}
+                onChange={e => setDraft(d => ({...d, fontSize: parseInt(e.target.value)}))} className="w-full" />
+              <div className="text-center text-sm text-gray-500 mt-1">{draft.fontSize}px</div>
+            </div>
+          )}
+        </div>
+        <div className="flex gap-4 mt-5">
+          <button onClick={save} disabled={saving} className="flex-1 text-white py-3 rounded-xl font-semibold hover:opacity-90 transition" style={{ backgroundColor:'#1B3A6B' }}>
+            {saving ? '저장 중…' : saved ? '✅ 저장됨' : '설정 저장'}
+          </button>
+          <button onClick={() => setDraft(JSON.parse(JSON.stringify(DEFAULT_CONFIG)))} className="px-5 py-3 rounded-xl border border-gray-300 text-gray-600 hover:bg-gray-50 transition text-sm">기본값 초기화</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── App ──────────────────────────────────────────────────
+function App() {
+  const [page, setPage]       = useState(() => Session.get() ? 'dashboard' : 'login');
+  const [session, setSession] = useState(() => Session.get());
+  const [config, setConfig]   = useState(DEFAULT_CONFIG);
+  const [adminGate, setAdminGate] = useState(false);
+
+  useEffect(() => {
+    S.config.get().then(c => { if (c) setConfig({ ...DEFAULT_CONFIG, ...c }); }).catch(() => {});
+    const check = () => { if (window.location.hash === '#admn') setAdminGate(true); };
+    check();
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, []);
+
+  const login  = (info) => { const s = {...info, loginAt: new Date().toISOString()}; Session.set(s); setSession(s); setPage('dashboard'); };
+  const logout = () => { Session.clear(); setSession(null); setPage('login'); };
+  const saveConfig = (c) => setConfig(c);
+
+  if (adminGate) {
+    return <AdminGate
+      onSuccess={() => { setAdminGate(false); window.location.hash = ''; setPage('admin'); }}
+      onClose={() => { setAdminGate(false); window.location.hash = ''; }} />;
+  }
+
+  if (!session) return <LoginPage onLogin={login} config={config} />;
+
+  const p = { session, config, navigate: setPage };
+  if (page === 'survey') return <SurveyPage {...p} />;
+  if (page === 'output') return <OutputPage {...p} />;
+  if (page === 'admin')  return <AdminPage config={config} onSave={saveConfig} onClose={() => setPage('dashboard')} />;
+  return <Dashboard {...p} onLogout={logout} />;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
