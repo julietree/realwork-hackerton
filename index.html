@@ -231,9 +231,9 @@ function ParticipantTable({ surveys, outputs, config }) {
                       {sv ? 'O' : 'X'}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-gray-600 max-w-xs"><span title={sv?.q1||''}>{truncate(sv?.q1||'', 35)}</span></td>
-                  <td className="px-3 py-2.5 text-gray-600 max-w-xs"><span title={sv?.q2||''}>{truncate(sv?.q2||'', 35)}</span></td>
-                  <td className="px-3 py-2.5 text-gray-600 max-w-xs"><span title={sv?.q3||''}>{truncate(sv?.q3||'', 35)}</span></td>
+                  <td className="px-3 py-2.5 text-gray-600" style={{maxWidth:'220px',whiteSpace:'pre-wrap',wordBreak:'break-word'}}>{sv?.q1||''}</td>
+                  <td className="px-3 py-2.5 text-gray-600" style={{maxWidth:'220px',whiteSpace:'pre-wrap',wordBreak:'break-word'}}>{sv?.q2||''}</td>
+                  <td className="px-3 py-2.5 text-gray-600" style={{maxWidth:'220px',whiteSpace:'pre-wrap',wordBreak:'break-word'}}>{sv?.q3||''}</td>
                   <td className="px-3 py-2.5 text-center">
                     {out?.program_url
                       ? <a href={out.program_url} target="_blank" rel="noopener noreferrer"
@@ -259,7 +259,7 @@ function HashtagBoard({ surveys, config }) {
       <h3 className="font-semibold mb-3 text-sm" style={{ color: config.colors.primary }}>{title}</h3>
       {answers.length === 0
         ? <span className="text-gray-400 text-sm">아직 응답이 없습니다</span>
-        : answers.map((a, i) => <span key={i} className="tag-bubble" title={a}>#{truncate(a, 60)}</span>)}
+        : answers.map((a, i) => <span key={i} className="tag-bubble">#{a}</span>)}
     </div>
   );
   return (
